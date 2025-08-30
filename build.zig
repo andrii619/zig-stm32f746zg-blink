@@ -5,7 +5,7 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     // Target STM32F407VG
     const target = b.standardTargetOptions(.{ .default_target = .{ .abi = .eabihf, .os_tag = .freestanding, .cpu_arch = .thumb, .cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_m4 } } });
-    const optimization = b.standardOptimizeOption(.{});
+    const optimization = b.standardOptimizeOption(.{ .preferred_optimize_mode = .Debug });
 
     // Standard release options allow the person running `zig build` to select
     // between Debug, ReleaseSafe, ReleaseFast, and ReleaseSmall.
@@ -22,7 +22,7 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimization,
         }),
-        .link_libc = false,
+        // .link_libc = false,
     });
     exe.entry = .{
         .symbol_name = "resetHandler",

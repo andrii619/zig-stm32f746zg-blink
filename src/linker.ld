@@ -1,33 +1,10 @@
-/*
- * This file is part of the libopencm3 project.
- *
- * Copyright (C) 2009 Uwe Hermann <uwe@hermann-uwe.de>
- * Copyright (C) 2011 Stephen Caudle <scaudle@doceme.com>
- *
- * This library is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Lesser General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This library is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public License
- * along with this library.  If not, see <http://www.gnu.org/licenses/>.
- */
-
-/* Linker script for ST STM32F4DISCOVERY (STM32F407VG, 1024K flash, 128K RAM,
- * 64K Core Coupled Memory RAM).
- */
-
 /* Define memory regions. */
 MEMORY
 {
   rom (rx) : ORIGIN = 0x08000000, LENGTH = 1024K
-  ram (rwx) : ORIGIN = 0x20000000, LENGTH = 128K
-  ccm (rwx) : ORIGIN = 0x10000000, LENGTH = 64K
+  ram (rwx) : ORIGIN = 0x20010000, LENGTH = 256K
+  dtcm (rwx) : ORIGIN = 0x20000000, LENGTH = 64K
+  itcm (rwx) : ORIGIN = 0x00000000, LENGTH = 16K
 }
 
 /* Enforce emmition of the vector table. */
@@ -36,6 +13,8 @@ EXTERN (vector_table)
 /* Define the entry point of the output file. */
 ENTRY(resetHandler)
 
+_Min_Heap_Size = 0x200; /* required amount of heap */
+_Min_Stack_Size = 0x400; /* required amount of stack */
 /* This provide weak linking to empty handlers, which can be overridden */
 PROVIDE(nmiHandler = nullHandler);
 PROVIDE(hardFaultHandler = blockingHandler);
@@ -50,12 +29,32 @@ PROVIDE(sysTickHandler = nullHandler);
 /* Define sections. */
 SECTIONS
 {
+  .isr_vectors : {
+    . = ALIGN(4);
+    KEEP(*(.vectors))
+    . = ALIGN(4);
+  } >rom
+  
   .text : {
-    *(.vectors)  /* Vector table */
+    _text = .;
+    . = ALIGN(4);
+    *(.text)  /* Program code */
     *(.text*)  /* Program code */
+    /* *(.rodata*)  /* Read-only data */
     . = ALIGN(4);
-    *(.rodata*)  /* Read-only data */
+    _etext = .;
+  } >rom
+  
+  
+  /* Constant data into "FLASH" Rom type memory */
+  .rodata :
+  {
+    _rodata = .;
     . = ALIGN(4);
+    *(.rodata)         /* .rodata sections (constants, strings, etc.) */
+    *(.rodata*)        /* .rodata* sections (constants, strings, etc.) */
+    . = ALIGN(4);
+    _erodata = .;
   } >rom
 
   /* C++ Static constructors/destructors, also used for __attribute__
@@ -104,21 +103,25 @@ SECTIONS
   . = ALIGN(4);
 
   .data : {
+    . = ALIGN(4);
     _data = .;
     *(.data*)  /* Read-write initialized data */
     *(.ramtext*)    /* "text" functions to run in ram */
-    . = ALIGN(4);
     _edata = .;
+    . = ALIGN(4);
   } >ram AT >rom
   _data_loadaddr = LOADADDR(.data);
 
   .bss : {
+    . = ALIGN(4);
     _bss = .;
     *(.bss*)  /* Read-write zero initialized data */
     *(COMMON)
-    . = ALIGN(4);
     _ebss = .;
+    . = ALIGN(4);
   } >ram
+  
+  
 
   /*
    * The .eh_frame section appears to be used for C++ exception handling.
@@ -127,7 +130,17 @@ SECTIONS
   /DISCARD/ : { *(.eh_frame) }
 
   . = ALIGN(4);
-  end = .;
+
+  /* User_heap_stack section, used to check that there is enough "RAM" Ram  type memory left */
+  ._user_heap_stack :
+  {
+    . = ALIGN(8);
+    PROVIDE ( end = . );
+    PROVIDE ( _end = . );
+    . = . + _Min_Heap_Size;
+    . = . + _Min_Stack_Size;
+    . = ALIGN(8);
+  } >ram
 }
 
 PROVIDE(_stack = ORIGIN(ram) + LENGTH(ram));
